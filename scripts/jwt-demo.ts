@@ -51,12 +51,9 @@ await check("original token", token);
 const forgedPayload = Buffer.from(
 	JSON.stringify({ ...decodeJwt(token), role: "stock-manager" }),
 ).toString("base64url");
-await check(
-	"role changed to stock-manager",
-	`${header}.${forgedPayload}.${signature}`,
-);
+await check("role changed", `${header}.${forgedPayload}.${signature}`);
 
 // 4. Expire: wait past exp and try again
 console.log("\nwaiting 6 seconds for the token to expire...");
 await sleep(6000);
-await check("same token, 6s later", token);
+await check("6s later", token);
