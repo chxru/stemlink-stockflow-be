@@ -178,7 +178,7 @@ router.post("/stock-receipts", async (req: Request, res: Response) => {
 	}
 
 	// TODO(auth): stock_movements.created_by_id must be the signed-in stock
-	// manager. Until the auth lesson this returns a mock movement and writes
+	// manager (Sessions 5–6). For now this returns a mock movement and writes
 	// nothing. The real version looks up the warehouse and product, then
 	// inserts a `receipt` movement with a positive quantity.
 	const { warehouseCode, sku, quantity, reference } = result.data;

@@ -20,9 +20,10 @@ import { createStockRequestSchema } from "../types/stock-request.types.js";
 // Everything an FDO does is about *their own* requests and runs, so every
 // endpoint here needs the signed-in FDO's id.
 //
-// TODO(auth): until the authentication lesson, all of these validate the
-// request body for real but return mock data and write nothing to the
-// database.
+// attachUser (below) gives every route the signed-in user. Apart from
+// GET /fdo/stock-requests, they still validate the request body for real but
+// return mock data and write nothing to the database.
+// TODO(auth): finish them in Sessions 5–6.
 const router = express.Router();
 
 // Every /fdo/* route needs to know who is calling. attachUser sets req.user,

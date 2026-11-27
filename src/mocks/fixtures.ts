@@ -5,9 +5,9 @@ import type {
 	WarehouseRef,
 } from "../types/responses.types.js";
 
-// TODO(auth): everything in this file is a stand-in until the authentication
-// lesson. Endpoints that need to know *who* is calling (the signed-in FDO or
-// stock manager) return these instead of touching the database.
+// TODO(auth): everything in this file is a stand-in until Sessions 5–6.
+// Endpoints that still need the signed-in FDO or stock manager return these
+// instead of touching the database.
 // Names, SKUs and quantities come from stkflw-web/src/data/mock.
 
 export const mockManager: PersonRef = { id: 1, name: "Amila Perera" };
