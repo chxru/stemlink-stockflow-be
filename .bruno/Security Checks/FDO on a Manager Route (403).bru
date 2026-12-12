@@ -1,0 +1,21 @@
+meta {
+  name: FDO on a Manager Route (403)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/stock-requests
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Set `token` to an FDO's token. Expect 403 `{ "error": "You don't have access to this" }`:
+  we know who you are (not 401), and stock requests are for stock managers.
+  The same request with a stock manager's token gets 200.
+}

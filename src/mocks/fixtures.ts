@@ -5,9 +5,8 @@ import type {
 	WarehouseRef,
 } from "../types/responses.types.js";
 
-// TODO(auth): everything in this file is a stand-in until Sessions 5–6.
-// Endpoints that still need the signed-in FDO or stock manager return these
-// instead of touching the database.
+// TODO(lifecycle): stand-ins for the write endpoints that Session 6 makes
+// real (and accepting a return, Session 7). Every read uses the database.
 // Names, SKUs and quantities come from stkflw-web/src/data/mock.
 
 export const mockManager: PersonRef = { id: 1, name: "Amila Perera" };
@@ -17,13 +16,6 @@ export const mockWarehouse: WarehouseRef = {
 	id: 1,
 	code: "WH-1",
 	name: "Colombo Central Warehouse",
-};
-
-export const mockFdoSummary = {
-	activeProducts: 6,
-	remainingStock: 9820,
-	withFdos: 225,
-	variance: 0,
 };
 
 // [0] allocation ready, [1] approved with an active run, [2] rejected

@@ -1,0 +1,16 @@
+meta {
+  name: No Token (401)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/warehouses
+  body: none
+  auth: none
+}
+
+docs {
+  Expect 401 `{ "error": "Sign in to continue" }`. Every /api route needs a
+  signed-in user (attachUser runs for all of /api). Only /health is public.
+}

@@ -2,13 +2,13 @@ import { eq } from "drizzle-orm";
 import express, { type Request, type Response } from "express";
 
 import { db } from "../db.js";
-import { attachUser, currentUser } from "../middlewares/attach-user.js";
+import { currentUser } from "../middlewares/attach-user.js";
 import { warehouses } from "../schema.js";
 
 const router = express.Router();
 
-// The signed-in user. The first endpoint that knows who is calling.
-router.get("/me", attachUser, async (req: Request, res: Response) => {
+// The signed-in user. Any role may call it (attachUser runs for all of /api).
+router.get("/me", async (req: Request, res: Response) => {
 	const user = currentUser(req);
 
 	const [homeWarehouse] = user.homeWarehouseId

@@ -7,7 +7,11 @@ meta {
 post {
   url: {{baseUrl}}/api/stock-requests/{{requestId}}/allocation
   body: json
-  auth: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
 }
 
 body:json {
@@ -29,5 +33,5 @@ body:json {
 docs {
   `note` is optional.
 
-  TODO(auth): still returns mock data and writes nothing (Sessions 5–6).
+  Still returns mock data and writes nothing: TODO(lifecycle), Session 6.
 }

@@ -7,7 +7,11 @@ meta {
 post {
   url: {{baseUrl}}/api/stock-receipts
   body: json
-  auth: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
 }
 
 body:json {
@@ -22,5 +26,6 @@ body:json {
 docs {
   `reference` is optional.
 
-  TODO(auth): still returns mock data and writes nothing (Sessions 5–6).
+  Writes a real `receipt` movement. `created_by_id` comes from the token: try
+  adding `"createdById": 1` to the body and see that it is ignored.
 }

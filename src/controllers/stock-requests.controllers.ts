@@ -1,7 +1,9 @@
 import express, { type Request, type Response } from "express";
 
+import { HttpError } from "../lib/http-error.js";
 import { loadStockRequests } from "../lib/stock-requests.js";
 import { findWarehouseByCode } from "../lib/warehouses.js";
+import { requireRole } from "../middlewares/require-role.js";
 import { mockFdoStockRequests, mockManager } from "../mocks/fixtures.js";
 import { idParamsSchema } from "../types/common.types.js";
 import {
@@ -13,20 +15,23 @@ import {
 // Stock manager side of the request -> allocation -> acceptance cycle.
 const router = express.Router();
 
+// Every /stock-requests route is for stock managers. The path matters: all
+// routers are mounted at /api, so a router.use() *without* a path would run
+// for every request passing through this router, /api/fdo/* included.
+router.use("/stock-requests", requireRole("stock_manager"));
+
 // Stock Requests page: pending tab (?status=pending) and history.
 router.get("/stock-requests", async (req: Request, res: Response) => {
-	const result = listStockRequestsQuerySchema.safeParse(req.query);
-	if (!result.success) {
-		return res.status(400).json({ error: result.error.issues });
-	}
-	const { status, warehouse: warehouseCode, fdoId } = result.data;
+	const {
+		status,
+		warehouse: warehouseCode,
+		fdoId,
+	} = listStockRequestsQuerySchema.parse(req.query);
 
 	let warehouseId: number | undefined;
 	if (warehouseCode) {
 		const warehouse = await findWarehouseByCode(warehouseCode);
-		if (!warehouse) {
-			return res.status(404).json({ error: "Warehouse not found" });
-		}
+		if (!warehouse) throw new HttpError(404, "Warehouse not found");
 		warehouseId = warehouse.id;
 	}
 
@@ -34,13 +39,10 @@ router.get("/stock-requests", async (req: Request, res: Response) => {
 });
 
 router.get("/stock-requests/:id", async (req: Request, res: Response) => {
-	const params = idParamsSchema.safeParse(req.params);
-	if (!params.success) {
-		return res.status(400).json({ error: params.error.issues });
-	}
+	const { id } = idParamsSchema.parse(req.params);
 
-	const [request] = await loadStockRequests({ id: params.data.id });
-	if (!request) return res.status(404).json({ error: "Request not found" });
+	const [request] = await loadStockRequests({ id });
+	if (!request) throw new HttpError(404, "Request not found");
 	res.json(request);
 });
 
@@ -48,27 +50,21 @@ router.get("/stock-requests/:id", async (req: Request, res: Response) => {
 router.post(
 	"/stock-requests/:id/allocation",
 	async (req: Request, res: Response) => {
-		const params = idParamsSchema.safeParse(req.params);
-		if (!params.success) {
-			return res.status(400).json({ error: params.error.issues });
-		}
-		const result = allocateStockRequestSchema.safeParse(req.body);
-		if (!result.success) {
-			return res.status(400).json({ error: result.error.issues });
-		}
+		const { id } = idParamsSchema.parse(req.params);
+		const { note } = allocateStockRequestSchema.parse(req.body);
 
-		// TODO(auth): decided_by_id must be the signed-in stock manager.
-		// Mock response, nothing is written. The real version sets each
-		// allocated_qty, then status = 'allocation_ready', allocated_at and
-		// allocation_note, only while the request is 'pending'.
+		// TODO(lifecycle): Session 6. Mock response, nothing is written. The
+		// real version, only while the request is 'pending', sets each
+		// allocated_qty, then status = 'allocation_ready', allocated_at,
+		// allocation_note and decided_by_id = currentUser(req).id.
 		const [mock] = mockFdoStockRequests;
 		res.json({
 			...mock,
-			id: params.data.id,
+			id,
 			status: "allocation_ready",
 			decidedBy: mockManager,
 			allocatedAt: new Date().toISOString(),
-			allocationNote: result.data.note ?? null,
+			allocationNote: note ?? null,
 		});
 	},
 );
@@ -77,26 +73,20 @@ router.post(
 router.post(
 	"/stock-requests/:id/rejection",
 	async (req: Request, res: Response) => {
-		const params = idParamsSchema.safeParse(req.params);
-		if (!params.success) {
-			return res.status(400).json({ error: params.error.issues });
-		}
-		const result = rejectStockRequestSchema.safeParse(req.body);
-		if (!result.success) {
-			return res.status(400).json({ error: result.error.issues });
-		}
+		const { id } = idParamsSchema.parse(req.params);
+		const { reason } = rejectStockRequestSchema.parse(req.body);
 
-		// TODO(auth): decided_by_id must be the signed-in stock manager.
-		// Mock response, nothing is written. The real version sets
-		// status = 'rejected', rejected_at and rejection_reason, only while
-		// the request is 'pending'.
+		// TODO(lifecycle): Session 6. Mock response, nothing is written. The
+		// real version, only while the request is 'pending', sets
+		// status = 'rejected', rejected_at, rejection_reason and
+		// decided_by_id = currentUser(req).id.
 		const [, , mock] = mockFdoStockRequests;
 		res.json({
 			...mock,
-			id: params.data.id,
+			id,
 			decidedBy: mockManager,
 			rejectedAt: new Date().toISOString(),
-			rejectionReason: result.data.reason,
+			rejectionReason: reason,
 		});
 	},
 );

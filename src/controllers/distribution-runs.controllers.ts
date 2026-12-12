@@ -3,7 +3,9 @@ import express, { type Request, type Response } from "express";
 
 import { db } from "../db.js";
 import { loadRuns } from "../lib/distribution-runs.js";
+import { HttpError } from "../lib/http-error.js";
 import { findWarehouseByCode } from "../lib/warehouses.js";
+import { requireRole } from "../middlewares/require-role.js";
 import { mockManager, mockRunHistory } from "../mocks/fixtures.js";
 import { distributionRuns } from "../schema.js";
 import { idParamsSchema } from "../types/common.types.js";
@@ -16,21 +18,23 @@ import {
 // Stock manager side of distribution runs and return approvals.
 const router = express.Router();
 
+// Every /distribution-runs route is for stock managers (see the note in
+// stock-requests.controllers.ts on why the path is there).
+router.use("/distribution-runs", requireRole("stock_manager"));
+
 // Distribution Runs page, and Return Approvals
 // (?status=return_submitted for pending, ?status=closed for accepted).
 router.get("/distribution-runs", async (req: Request, res: Response) => {
-	const result = listRunsQuerySchema.safeParse(req.query);
-	if (!result.success) {
-		return res.status(400).json({ error: result.error.issues });
-	}
-	const { status, warehouse: warehouseCode, fdoId } = result.data;
+	const {
+		status,
+		warehouse: warehouseCode,
+		fdoId,
+	} = listRunsQuerySchema.parse(req.query);
 
 	let warehouseId: number | undefined;
 	if (warehouseCode) {
 		const warehouse = await findWarehouseByCode(warehouseCode);
-		if (!warehouse) {
-			return res.status(404).json({ error: "Warehouse not found" });
-		}
+		if (!warehouse) throw new HttpError(404, "Warehouse not found");
 		warehouseId = warehouse.id;
 	}
 
@@ -38,13 +42,10 @@ router.get("/distribution-runs", async (req: Request, res: Response) => {
 });
 
 router.get("/distribution-runs/:id", async (req: Request, res: Response) => {
-	const params = idParamsSchema.safeParse(req.params);
-	if (!params.success) {
-		return res.status(400).json({ error: params.error.issues });
-	}
+	const { id } = idParamsSchema.parse(req.params);
 
-	const [run] = await loadRuns({ id: params.data.id });
-	if (!run) return res.status(404).json({ error: "Run not found" });
+	const [run] = await loadRuns({ id });
+	if (!run) throw new HttpError(404, "Run not found");
 	res.json(run);
 });
 
@@ -52,25 +53,19 @@ router.get("/distribution-runs/:id", async (req: Request, res: Response) => {
 router.post(
 	"/distribution-runs/:id/revision-request",
 	async (req: Request, res: Response) => {
-		const params = idParamsSchema.safeParse(req.params);
-		if (!params.success) {
-			return res.status(400).json({ error: params.error.issues });
-		}
-		const result = requestRevisionSchema.safeParse(req.body);
-		if (!result.success) {
-			return res.status(400).json({ error: result.error.issues });
-		}
+		const { id } = idParamsSchema.parse(req.params);
+		const { feedback } = requestRevisionSchema.parse(req.body);
 
 		// only a submitted return can be sent back
 		const [updated] = await db
 			.update(distributionRuns)
 			.set({
 				status: "revision_requested",
-				revisionFeedback: result.data.feedback,
+				revisionFeedback: feedback,
 			})
 			.where(
 				and(
-					eq(distributionRuns.id, params.data.id),
+					eq(distributionRuns.id, id),
 					eq(distributionRuns.status, "return_submitted"),
 				),
 			)
@@ -80,11 +75,12 @@ router.post(
 			const [run] = await db
 				.select({ id: distributionRuns.id })
 				.from(distributionRuns)
-				.where(eq(distributionRuns.id, params.data.id));
-			if (!run) return res.status(404).json({ error: "Run not found" });
-			return res.status(409).json({
-				error: "Only a submitted return can be sent back for revision",
-			});
+				.where(eq(distributionRuns.id, id));
+			if (!run) throw new HttpError(404, "Run not found");
+			throw new HttpError(
+				409,
+				"Only a submitted return can be sent back for revision",
+			);
 		}
 
 		const [run] = await loadRuns({ id: updated.id });
@@ -96,28 +92,22 @@ router.post(
 router.post(
 	"/distribution-runs/:id/acceptance",
 	async (req: Request, res: Response) => {
-		const params = idParamsSchema.safeParse(req.params);
-		if (!params.success) {
-			return res.status(400).json({ error: params.error.issues });
-		}
-		const result = acceptReturnSchema.safeParse(req.body);
-		if (!result.success) {
-			return res.status(400).json({ error: result.error.issues });
-		}
+		const { id } = idParamsSchema.parse(req.params);
+		const { note } = acceptReturnSchema.parse(req.body);
 
-		// TODO(auth): closed_by_id and stock_movements.created_by_id must be
-		// the signed-in stock manager. Mock response, nothing is written.
-		// The real version, in one transaction: sets verified_return_qty per
-		// product, inserts a `return` movement per product (+verified qty),
-		// and sets status = 'closed', closed_at, closed_by_id and
-		// verification_note (required when there is a variance).
+		// TODO(returns): Session 7. Mock response, nothing is written. The
+		// real version, in one transaction and only while 'return_submitted':
+		// sets verified_return_qty per product, inserts a `return` movement
+		// per product (+verified qty), and sets status = 'closed', closed_at,
+		// verification_note (required when there is a variance), and
+		// closed_by_id = stock_movements.created_by_id = currentUser(req).id.
 		const [mock] = mockRunHistory;
 		res.json({
 			...mock,
-			id: params.data.id,
+			id,
 			closedBy: mockManager,
 			closedAt: new Date().toISOString(),
-			verificationNote: result.data.note ?? null,
+			verificationNote: note ?? null,
 		});
 	},
 );

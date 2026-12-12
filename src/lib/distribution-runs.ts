@@ -5,6 +5,7 @@ import { sumBy, toIso, toPerson } from "./format.js";
 export type RunFilter = {
 	id?: number | undefined;
 	status?: RunStatus | undefined;
+	open?: boolean | undefined; // true = every status except closed
 	warehouseId?: number | undefined;
 	fdoId?: number | undefined;
 };
@@ -20,10 +21,11 @@ const productColumns = { id: true, sku: true, name: true } as const;
 export async function loadRuns(filter: RunFilter = {}): Promise<RunResponse[]> {
 	// Drizzle turns this into SQL and returns nested objects (see relations.ts)
 	const runs = await db.query.distributionRuns.findMany({
-		where: (run, { and, eq }) =>
+		where: (run, { and, eq, ne }) =>
 			and(
 				filter.id ? eq(run.id, filter.id) : undefined,
 				filter.status ? eq(run.status, filter.status) : undefined,
+				filter.open ? ne(run.status, "closed") : undefined,
 				filter.warehouseId
 					? eq(run.warehouseId, filter.warehouseId)
 					: undefined,

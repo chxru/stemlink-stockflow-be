@@ -2,10 +2,12 @@ import { and, eq, gte, lt, ne } from "drizzle-orm";
 import express, { type Request, type Response } from "express";
 
 import { db } from "../db.js";
-import { sumBy } from "../lib/format.js";
+import { sumBy, toIso, toPerson } from "../lib/format.js";
+import { HttpError } from "../lib/http-error.js";
 import { getRunTotalsByProduct, getStockLevels, sumOf } from "../lib/stock.js";
 import { findWarehouseByCode } from "../lib/warehouses.js";
-import { mockManager } from "../mocks/fixtures.js";
+import { currentUser } from "../middlewares/attach-user.js";
+import { requireRole } from "../middlewares/require-role.js";
 import {
 	deliveries,
 	deliveryItems,
@@ -28,18 +30,16 @@ function monthRange(month: string) {
 }
 
 // Stock Summary page: overview cards, monthly movement and per-product table.
-router.get("/stock-summary", async (req: Request, res: Response) => {
-	const result = stockSummaryQuerySchema.safeParse(req.query);
-	if (!result.success) {
-		return res.status(400).json({ error: result.error.issues });
-	}
-	const { warehouse: warehouseCode, month } = result.data;
+// Managers see the whole network; FDOs get their own figures at /fdo/summary.
+router.get("/stock-summary", requireRole("stock_manager"), async (req, res) => {
+	const { warehouse: warehouseCode, month } = stockSummaryQuerySchema.parse(
+		req.query,
+	);
 
 	let warehouseId: number | undefined;
 	if (warehouseCode !== "all") {
 		const warehouse = await findWarehouseByCode(warehouseCode);
-		if (!warehouse)
-			return res.status(404).json({ error: "Warehouse not found" });
+		if (!warehouse) throw new HttpError(404, "Warehouse not found");
 		warehouseId = warehouse.id;
 	}
 
@@ -171,27 +171,49 @@ router.get("/stock-summary", async (req: Request, res: Response) => {
 });
 
 // Update Stock dialog: record stock received from the factory.
-router.post("/stock-receipts", async (req: Request, res: Response) => {
-	const result = createStockReceiptSchema.safeParse(req.body);
-	if (!result.success) {
-		return res.status(400).json({ error: result.error.issues });
-	}
+router.post(
+	"/stock-receipts",
+	requireRole("stock_manager"),
+	async (req: Request, res: Response) => {
+		const user = currentUser(req);
+		// The body says what arrived, never who recorded it. If a client sends
+		// `createdById`, Zod strips it (unknown key) and we never read it.
+		const { warehouseCode, sku, quantity, reference } =
+			createStockReceiptSchema.parse(req.body);
 
-	// TODO(auth): stock_movements.created_by_id must be the signed-in stock
-	// manager (Sessions 5–6). For now this returns a mock movement and writes
-	// nothing. The real version looks up the warehouse and product, then
-	// inserts a `receipt` movement with a positive quantity.
-	const { warehouseCode, sku, quantity, reference } = result.data;
-	res.status(201).json({
-		id: 1,
-		warehouseCode,
-		sku,
-		type: "receipt",
-		quantity,
-		reference: reference ?? null,
-		createdBy: mockManager,
-		createdAt: new Date().toISOString(),
-	});
-});
+		const warehouse = await findWarehouseByCode(warehouseCode);
+		if (!warehouse) throw new HttpError(404, "Warehouse not found");
+
+		const [product] = await db
+			.select()
+			.from(products)
+			.where(eq(products.sku, sku));
+		if (!product) throw new HttpError(404, "Product not found");
+
+		const [movement] = await db
+			.insert(stockMovements)
+			.values({
+				warehouseId: warehouse.id,
+				productId: product.id,
+				type: "receipt",
+				quantity, // positive: stock coming in
+				reference: reference ?? null,
+				createdById: user.id, // from the verified token, not the request
+			})
+			.returning();
+		if (!movement) throw new Error("Couldn't save the stock receipt");
+
+		res.status(201).json({
+			id: movement.id,
+			warehouseCode: warehouse.code,
+			sku: product.sku,
+			type: movement.type,
+			quantity: movement.quantity,
+			reference: movement.reference,
+			createdBy: toPerson(user),
+			createdAt: toIso(movement.createdAt),
+		});
+	},
+);
 
 export default router;
