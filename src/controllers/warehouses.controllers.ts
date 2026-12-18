@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import express, { type Request, type Response } from "express";
 
 import { db } from "../db.js";
+import { HttpError } from "../lib/http-error.js";
 import { getStockLevels } from "../lib/stock.js";
 import { findWarehouseByCode } from "../lib/warehouses.js";
 import { products, warehouses } from "../schema.js";
@@ -17,8 +18,7 @@ router.get(
 	"/warehouses/:code/stock",
 	async (req: Request<{ code: string }>, res: Response) => {
 		const warehouse = await findWarehouseByCode(req.params.code);
-		if (!warehouse)
-			return res.status(404).json({ error: "Warehouse not found" });
+		if (!warehouse) throw new HttpError(404, "Warehouse not found");
 
 		const activeProducts = await db
 			.select()

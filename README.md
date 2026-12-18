@@ -169,14 +169,29 @@ erDiagram
 Clerk signs users in on both the web app (`@clerk/react`) and the FDO mobile app (`@clerk/expo`). The API never sees a password. It only checks the session token Clerk issued.
 
 ```
-client: getToken()  ->  Authorization: Bearer <jwt>  ->  clerkMiddleware()  ->  attachUser  ->  route
-                                                         checks signature       finds or creates
-                                                         and expiry             the users row
+client: getToken() -> Authorization: Bearer <jwt> -> clerkMiddleware() -> attachUser       -> requireRole     -> route
+                                                    checks signature     finds or creates    stock_manager     ownership in
+                                                    and expiry           the users row       or fdo?           the WHERE clause
 ```
 
 - `clerkMiddleware()` (in `src/server.ts`) runs on every request. It verifies the token, but it doesn't block anyone.
-- `attachUser` (in `src/middlewares/attach-user.ts`) is added to the routes that need to know the caller. It sends `401` without a valid session. It sends `403` when the user can't be let in yet: no role, an unknown role, or an FDO without a home warehouse. Otherwise it sets `req.user`.
+- `attachUser` (in `src/middlewares/attach-user.ts`) runs for everything under `/api`, so every route needs a signed-in user unless it's registered before it (only `/health` is). It answers `401` without a valid session, and `403` when the user can't be let in yet: no role, an unknown role, or an FDO without a home warehouse. Otherwise it sets `req.user`.
+- `requireRole(...roles)` (in `src/middlewares/require-role.ts`) answers `403` when the user's role isn't allowed. Each router applies it to its own paths, e.g. `router.use("/stock-requests", requireRole("stock_manager"))`.
+- FDOs only see their own records: their id goes into every query (`fdoId: user.id`), and `findOwnRun` / `findOwnRequest` (in `src/lib/ownership.ts`) answer `404` for someone else's run or request.
 - A user's `users` row is created on their first request, from the session token's claims (`src/lib/current-user.ts`). The row is updated whenever their role, warehouse or name changes in Clerk.
+
+### Who can call what
+
+| Route | Who |
+|---|---|
+| `GET /health` | anyone, no token |
+| `GET /api/me`, `/api/warehouses`, `/api/warehouses/:code/stock`, `/api/products`, `/api/outlets` | any signed-in user |
+| `GET /api/users`, `/api/stock-summary`, `POST /api/stock-receipts`, `/api/stock-requests/*`, `/api/distribution-runs/*` | `stock_manager` |
+| `/api/fdo/*` | `fdo`, and only their own requests and runs |
+
+### Errors
+
+Every error has the same shape: `{ "error": "message" }`, or `{ "error": [zod issues] }` for invalid input. Handlers `throw new HttpError(status, message)` (`src/lib/http-error.ts`) or call `schema.parse()`, and `errorHandler` (`src/middlewares/errors.ts`) turns the error into the response. Anything unexpected is logged and sent as a `500` `"Something went wrong"`, with no details.
 
 ### Clerk setup
 
@@ -201,9 +216,11 @@ client: getToken()  ->  Authorization: Bearer <jwt>  ->  clerkMiddleware()  ->  
 
 Sign in to the web app, open the browser console, and run `await Clerk.session.getToken()`. Paste the result into the `token` variable of the Bruno `Local` environment. Clerk tokens expire after 60 seconds, so copy a fresh one when you get a 401.
 
+The `Security Checks` folder has one request for each kind of "no": `401` (no token), `403` (an FDO token on a manager route) and `404` (another FDO's run, set `otherRunId`).
+
 ### Commands
 
 ```sh
-npm test          # unit tests (claims -> profile)
+npm test          # unit tests (claims -> profile, requireRole, errorHandler)
 npm run jwt:demo  # sign, verify, tamper with and expire a JWT using jose
 ```

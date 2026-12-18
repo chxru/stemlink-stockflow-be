@@ -16,5 +16,6 @@ auth:bearer {
 
 docs {
   Needs `token`: a Clerk session token of an FDO (see README, "Calling the API with a token").
-  TODO(auth): returns mock data and writes nothing until the authentication lesson.
+  404 unless the run/request belongs to the signed-in FDO. Otherwise still
+  returns mock data and writes nothing: TODO(lifecycle), Session 6.
 }

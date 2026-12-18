@@ -1,12 +1,7 @@
 import "dotenv/config";
 import { clerkMiddleware } from "@clerk/express";
 import cors from "cors";
-import express, {
-	type NextFunction,
-	type Request,
-	type Response,
-} from "express";
-import morgan from "morgan";
+import express from "express";
 
 import distributionRunsRouter from "./controllers/distribution-runs.controllers.js";
 import fdoRouter from "./controllers/fdo.controllers.js";
@@ -17,6 +12,9 @@ import stockRouter from "./controllers/stock.controllers.js";
 import stockRequestsRouter from "./controllers/stock-requests.controllers.js";
 import usersRouter from "./controllers/users.controllers.js";
 import warehousesRouter from "./controllers/warehouses.controllers.js";
+import { attachUser } from "./middlewares/attach-user.js";
+import { errorHandler, notFound } from "./middlewares/errors.js";
+import { requestLogger } from "./middlewares/request-logger.js";
 
 // clerkMiddleware can't verify anything without these, and every request
 // would fail with a vague 500. Fail loudly at startup instead.
@@ -41,20 +39,25 @@ const corsOrigins = (
 	.split(",")
 	.map((origin) => origin.trim());
 
-// middlewares
-app.use(morgan("tiny"));
+// Middleware runs top to bottom, for every request that reaches it.
+app.use(requestLogger); // first, so it times the whole request
 app.use(cors({ origin: corsOrigins })); // the frontend runs on a different port
 app.use(express.json());
 // Reads the session token (Authorization: Bearer ... or the __session cookie),
 // checks its signature and expiry, and makes getAuth(req) work. It doesn't
-// block anyone: routes that need a user add the attachUser middleware.
+// block anyone: attachUser (below) does that.
 app.use(clerkMiddleware());
 
-// routes
+// Public: registered before attachUser, so it needs no token.
 app.get("/health", (_req, res) => {
 	res.json({ status: "ok" });
 });
 
+// Everything under /api needs a signed-in user (401/403 otherwise). A route
+// added later is protected without anyone remembering to protect it.
+app.use("/api", attachUser);
+
+// Which *role* may call what is decided in each router, with requireRole.
 app.use(
 	"/api",
 	meRouter,
@@ -68,15 +71,11 @@ app.use(
 	fdoRouter,
 );
 
-app.use((_req: Request, res: Response) => {
-	res.status(404).json({ error: "Not found" });
-});
-
-// Express 5 sends errors thrown in async handlers here
-app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-	console.error(error);
-	res.status(500).json({ error: "Something went wrong" });
-});
+// Last: nothing matched, so 404. Then every thrown error, from any
+// middleware or handler (Express 5 catches async ones too), lands in
+// errorHandler, which sends the one error shape.
+app.use(notFound);
+app.use(errorHandler);
 
 app.listen(port, (error) => {
 	if (error) {

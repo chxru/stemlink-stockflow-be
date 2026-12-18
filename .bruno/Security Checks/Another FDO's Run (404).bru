@@ -1,0 +1,22 @@
+meta {
+  name: Another FDO's Run (404)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/fdo/distribution-runs/{{otherRunId}}/collection
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Set `token` to an FDO's token and `otherRunId` to a run that belongs to a
+  *different* FDO. Expect 404 `{ "error": "Run not found" }`: the same answer
+  as a run that doesn't exist, so the caller can't tell the id is real.
+  Swap in `runId` (one of their own runs) and it passes the ownership check.
+}
