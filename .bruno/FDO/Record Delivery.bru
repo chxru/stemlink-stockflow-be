@@ -32,6 +32,8 @@ docs {
 
   `note` is optional.
 
-  404 unless the run/request belongs to the signed-in FDO. Otherwise still
-  returns mock data and writes nothing: TODO(lifecycle), Session 6.
+  404 unless the run belongs to the signed-in FDO (or the outlet doesn't
+  exist). 409 unless the run is `in_progress`, or when a quantity is more than
+  the FDO still holds (issued - delivered). 400 for a product that isn't on
+  the run. Saves the delivery and its lines in one transaction; 201.
 }

@@ -4,7 +4,7 @@ import type {
 	StockRequestResponse,
 } from "../types/responses.types.js";
 import { sumBy, toIso, toPerson } from "./format.js";
-import { getStockLookup, stockKey } from "./stock.js";
+import { getAvailableLookup, stockKey } from "./stock.js";
 
 export type StockRequestFilter = {
 	id?: number | undefined;
@@ -42,8 +42,10 @@ export async function loadStockRequests(
 		},
 	});
 
-	// "available" = current stock of each product in the request's warehouse
-	const stock = await getStockLookup([
+	// "available" = on hand minus what's already promised to other FDOs, the
+	// same figure the allocation route checks (lib/stock.ts). For a request
+	// that's already allocated, its own allocation counts as promised too.
+	const stock = await getAvailableLookup([
 		...new Set(requests.map((request) => request.warehouseId)),
 	]);
 

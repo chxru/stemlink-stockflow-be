@@ -1,10 +1,15 @@
-import { and, eq, gte, lt, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import express, { type Request, type Response } from "express";
 
 import { db } from "../db.js";
 import { sumBy, toIso, toPerson } from "../lib/format.js";
 import { HttpError } from "../lib/http-error.js";
-import { getRunTotalsByProduct, getStockLevels, sumOf } from "../lib/stock.js";
+import {
+	getRunTotalsByProduct,
+	getStockLevels,
+	sumOf,
+	withFdoStatuses,
+} from "../lib/stock.js";
 import { findWarehouseByCode } from "../lib/warehouses.js";
 import { currentUser } from "../middlewares/attach-user.js";
 import { requireRole } from "../middlewares/require-role.js";
@@ -71,9 +76,10 @@ router.get("/stock-summary", requireRole("stock_manager"), async (req, res) => {
 			before: end,
 		}),
 
-		// stock still out with FDOs: runs that are not closed yet
+		// stock out with FDOs: collected and not accepted back yet. A run
+		// awaiting collection still has its stock on the shelf (in stockLevels)
 		getRunTotalsByProduct(
-			and(ne(distributionRuns.status, "closed"), runInWarehouse),
+			and(inArray(distributionRuns.status, withFdoStatuses), runInWarehouse),
 		),
 
 		// variance: runs closed during the selected month

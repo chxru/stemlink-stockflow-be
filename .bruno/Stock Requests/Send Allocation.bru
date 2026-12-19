@@ -31,7 +31,11 @@ body:json {
 }
 
 docs {
-  `note` is optional.
+  Needs a stock manager's token. `note` is optional. List each product on the
+  request once, each at most what was requested, and at least one above 0
+  (400 otherwise).
 
-  Still returns mock data and writes nothing: TODO(lifecycle), Session 6.
+  `pending` -> `allocation_ready`. 409 if the request isn't pending, or when an
+  allocation is more than is available (on hand minus what's already promised
+  to other FDOs). Nothing leaves the ledger until collection.
 }

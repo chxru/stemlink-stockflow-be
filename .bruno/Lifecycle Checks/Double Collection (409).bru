@@ -1,0 +1,25 @@
+meta {
+  name: Double Collection (409)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/fdo/distribution-runs/{{runId}}/collection
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Set `token` to an FDO's token and `runId` to one of their runs that has
+  already been collected. Expect 409
+  `{ "error": "This run is in_progress; collect needs awaiting_collection" }`,
+  and no new `issue` rows in stock_movements: the status guard
+  (moveRun in src/lib/lifecycle.ts) stops a second deduction.
+
+  To see the race itself, fire two at once: `npm run race -- collect <runId>`.
+}

@@ -16,6 +16,8 @@ auth:bearer {
 
 docs {
   Needs `token`: a Clerk session token of an FDO (see README, "Calling the API with a token").
-  404 unless the run/request belongs to the signed-in FDO. Otherwise still
-  returns mock data and writes nothing: TODO(lifecycle), Session 6.
+  404 unless the run belongs to the signed-in FDO. `awaiting_collection` ->
+  `in_progress`, and inserts one negative `issue` movement per product: the
+  stock leaves the warehouse ledger here. 409 if the run was already
+  collected (send it twice to see).
 }

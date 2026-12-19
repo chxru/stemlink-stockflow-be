@@ -1,0 +1,37 @@
+meta {
+  name: Over-allocation (409)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/stock-requests/{{requestId}}/allocation
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "products": [
+      {
+        "productId": 4,
+        "allocated": 60
+      }
+    ]
+  }
+}
+
+docs {
+  Set `token` to a stock manager's token and `requestId` to a pending request
+  for 60 Black Tea (product 4), in a warehouse where less than 60 is
+  available: on hand minus what's already promised to other FDOs. Expect 409
+  `{ "error": "Only 40 of product 4 available" }` (the number depends on your
+  data). The request stays `pending`: the 409 rolled the status change back.
+
+  To see two allocations race for the same stock:
+  `npm run race -- allocate <requestA> <requestB> 4 60`.
+}
