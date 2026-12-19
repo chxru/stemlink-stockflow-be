@@ -164,6 +164,27 @@ erDiagram
 
 ---
 
+## Request lifecycle
+
+```
+request: pending --allocate--> allocation_ready --accept--> approved      (accept creates the run)
+                 \--reject---> rejected
+
+run:     awaiting_collection --collect--> in_progress --submit return--> return_submitted --close--> closed
+                                          (deliveries)                    |      ^
+                                                          send back      v      |  resubmit
+                                                                  revision_requested
+```
+
+- **The legal moves are data** in `src/lib/lifecycle.ts` (`requestTransitions`, `runTransitions`). Every status change goes through `moveRequest` or `moveRun`, which check and change the status in one `UPDATE … WHERE status IN (…)`: `404` if the record doesn't exist, `409` if it has already moved on.
+- **Writes that touch more than one row run in a transaction** (`db.transaction`). Any error thrown inside, including an `HttpError`, rolls all of it back. Helpers that may run inside one take the transaction as their first argument (`Db` in `src/db.ts`).
+- **Stock leaves the ledger at collection**: `issue` movements (negative) are inserted when the FDO confirms collection. An allocation only _promises_ stock, so allocations check _available_ = on hand − promised (`getAvailableLookup` in `src/lib/stock.ts`).
+- **Two stock decisions for the same warehouse take turns.** Allocation and collection lock the warehouse row first (`lockWarehouse` in `src/lib/warehouses.ts`, `SELECT … FOR UPDATE`). Deliveries lock the run row.
+- **One open run per FDO** is guaranteed by a partial unique index. Acceptance maps its violation (`23505`) to a `409` (`isUniqueViolation` in `src/lib/db-errors.ts`).
+- `400` means the request is wrong whenever it's sent. `409` means it was fine a moment ago, but the record has changed.
+
+---
+
 ## Authentication
 
 Clerk signs users in on both the web app (`@clerk/react`) and the FDO mobile app (`@clerk/expo`). The API never sees a password. It only checks the session token Clerk issued.
@@ -216,11 +237,13 @@ Every error has the same shape: `{ "error": "message" }`, or `{ "error": [zod is
 
 Sign in to the web app, open the browser console, and run `await Clerk.session.getToken()`. Paste the result into the `token` variable of the Bruno `Local` environment. Clerk tokens expire after 60 seconds, so copy a fresh one when you get a 401.
 
-The `Security Checks` folder has one request for each kind of "no": `401` (no token), `403` (an FDO token on a manager route) and `404` (another FDO's run, set `otherRunId`).
+The `Security Checks` folder has one request for each kind of "no": `401` (no token), `403` (an FDO token on a manager route) and `404` (another FDO's run, set `otherRunId`). The `Lifecycle Checks` folder has the `409`s: a double collection, an over-allocation and a second open run.
 
 ### Commands
 
 ```sh
-npm test          # unit tests (claims -> profile, requireRole, errorHandler)
+npm test          # unit tests (claims -> profile, requireRole, errorHandler, transitions, isUniqueViolation)
 npm run jwt:demo  # sign, verify, tamper with and expire a JWT using jose
+TOKEN=... npm run race -- collect <runId>                               # two collections at once
+TOKEN=... npm run race -- allocate <requestA> <requestB> <productId> <qty>  # two allocations at once
 ```

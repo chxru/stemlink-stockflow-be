@@ -1,0 +1,26 @@
+meta {
+  name: Second Open Run (409)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/fdo/stock-requests/{{requestId}}/acceptance
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Set `token` to an FDO's token who already has an open run, and `requestId`
+  to another of their requests that is `allocation_ready`. Expect 409
+  `{ "error": "You already have an open run. Finish it first." }`.
+
+  The partial unique index `distribution_runs_one_open_run_per_fdo_idx`
+  (BR-13) rejects the new run with Postgres error 23505, and the route maps
+  it to a 409. The transaction rolls back, so the request is still
+  `allocation_ready` and can be accepted once the open run is closed.
+}

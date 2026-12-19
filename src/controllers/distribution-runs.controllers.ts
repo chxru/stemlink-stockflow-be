@@ -1,13 +1,13 @@
-import { and, eq } from "drizzle-orm";
 import express, { type Request, type Response } from "express";
 
 import { db } from "../db.js";
 import { loadRuns } from "../lib/distribution-runs.js";
+import { toPerson } from "../lib/format.js";
 import { HttpError } from "../lib/http-error.js";
+import { moveRun } from "../lib/lifecycle.js";
 import { findWarehouseByCode } from "../lib/warehouses.js";
+import { currentUser } from "../middlewares/attach-user.js";
 import { requireRole } from "../middlewares/require-role.js";
-import { mockManager, mockRunHistory } from "../mocks/fixtures.js";
-import { distributionRuns } from "../schema.js";
 import { idParamsSchema } from "../types/common.types.js";
 import {
 	acceptReturnSchema,
@@ -56,34 +56,11 @@ router.post(
 		const { id } = idParamsSchema.parse(req.params);
 		const { feedback } = requestRevisionSchema.parse(req.body);
 
-		// only a submitted return can be sent back
-		const [updated] = await db
-			.update(distributionRuns)
-			.set({
-				status: "revision_requested",
-				revisionFeedback: feedback,
-			})
-			.where(
-				and(
-					eq(distributionRuns.id, id),
-					eq(distributionRuns.status, "return_submitted"),
-				),
-			)
-			.returning({ id: distributionRuns.id });
+		// only a submitted return can be sent back: return_submitted ->
+		// revision_requested in one guarded UPDATE, or 404/409 (lib/lifecycle.ts)
+		await moveRun(db, id, "requestRevision", { revisionFeedback: feedback });
 
-		if (!updated) {
-			const [run] = await db
-				.select({ id: distributionRuns.id })
-				.from(distributionRuns)
-				.where(eq(distributionRuns.id, id));
-			if (!run) throw new HttpError(404, "Run not found");
-			throw new HttpError(
-				409,
-				"Only a submitted return can be sent back for revision",
-			);
-		}
-
-		const [run] = await loadRuns({ id: updated.id });
+		const [run] = await loadRuns({ id });
 		res.json(run);
 	},
 );
@@ -101,11 +78,12 @@ router.post(
 		// per product (+verified qty), and sets status = 'closed', closed_at,
 		// verification_note (required when there is a variance), and
 		// closed_by_id = stock_movements.created_by_id = currentUser(req).id.
-		const [mock] = mockRunHistory;
+		const [run] = await loadRuns({ id });
+		if (!run) throw new HttpError(404, "Run not found");
 		res.json({
-			...mock,
-			id,
-			closedBy: mockManager,
+			...run,
+			status: "closed",
+			closedBy: toPerson(currentUser(req)),
 			closedAt: new Date().toISOString(),
 			verificationNote: note ?? null,
 		});

@@ -38,5 +38,7 @@ docs {
 
   `route`, `plannedDate` (YYYY-MM-DD) and `note` are optional.
 
-  Still returns mock data and writes nothing: TODO(lifecycle), Session 6.
+  Saves the request (`pending`) and its products in one transaction; 201.
+  404 for an unknown warehouse, 400 for an unknown or inactive product (and
+  then nothing is saved).
 }

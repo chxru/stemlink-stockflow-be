@@ -33,8 +33,10 @@ body:json {
 docs {
   Needs `token`: a Clerk session token of an FDO (see README, "Calling the API with a token").
 
-  `note` is optional (required by the real version when there is a variance).
+  List every product on the run once (400 otherwise). `note` is required when
+  any declared return differs from the expected return (issued - delivered).
 
-  404 unless the run/request belongs to the signed-in FDO. Otherwise still
-  returns mock data and writes nothing: TODO(lifecycle), Session 6.
+  404 unless the run belongs to the signed-in FDO. `in_progress` or
+  `revision_requested` -> `return_submitted`; 409 from any other status.
+  No stock moves until the manager accepts the return (Session 7).
 }
